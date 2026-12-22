@@ -1,840 +1,808 @@
-(function () {
-  const STORAGE_KEY = 'water_station_inventory_pwa_v1';
+// ==============================================
+// STORAGE & DEFAULT STATE
+// ==============================================
+const STORAGE_KEY = 'soubella_station_official_v2';
 
-  const DEFAULT_WORKERS = [
-    'ذبيحي الشريف',
-    'خلف الله عبد المالك',
-    'عاشور يعقوب',
-    'حاجي حسين'
-  ];
+const WORKERS = [
+  'ذبيحي الشريف',
+  'خلف الله عبد المالك',
+  'عاشور يعقوب',
+  'حاجي حسين'
+];
 
-  const DEFAULT_ITEMS = [
-    {
-      id: 'extinguishers',
-      name: 'مطفآت الحريق (3 وحدات)',
-      category: 'معدات الحماية',
-      type: 'extinguishers',
-      icon: 'fire',
-      units: ['ok', 'ok', 'ok'],
-      note: '',
-      custom: false
-    },
-    {
-      id: 'cable',
-      name: 'كابل الكهرباء',
-      category: 'معدات الحماية',
-      type: 'status',
-      icon: 'zap',
-      status: 'ok',
-      labels: { ok: 'سليم', warn: 'به عطل بسيط', bad: 'تالف / مفقود' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'ac',
-      name: 'المكيف',
-      category: 'معدات الحماية',
-      type: 'status',
-      icon: 'wind',
-      status: 'ok',
-      labels: { ok: 'يعمل جيداً', warn: 'يحتاج صيانة', bad: 'متوقف / عطل' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'room',
-      name: 'حالة الغرفة',
-      category: 'مرافق المحطة',
-      type: 'status',
-      icon: 'home',
-      status: 'ok',
-      labels: { ok: 'جيدة ونظيفة', warn: 'تحتاج ترتيب', bad: 'تحتاج صيانة' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'station',
-      name: 'حالة المحطة',
-      category: 'مرافق المحطة',
-      type: 'status',
-      icon: 'activity',
-      status: 'ok',
-      labels: { ok: 'تعمل بشكل عادي', warn: 'عطل جزئي', bad: 'متوقفة' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'pipes',
-      name: 'حالة الأنابيب',
-      category: 'مرافق المحطة',
-      type: 'status',
-      icon: 'pipes',
-      status: 'ok',
-      labels: { ok: 'سليمة لا تسرب', warn: 'تسرب بسيط', bad: 'تسرب / عطل خطير' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'tanks',
-      name: 'حالة الخزانات',
-      category: 'مرافق المحطة',
-      type: 'status',
-      icon: 'droplet',
-      status: 'ok',
-      labels: { ok: 'سليمة ومؤمَّنة', warn: 'تحتاج تنظيف / متابعة', bad: 'تسرب أو عطل' },
-      note: '',
-      custom: false
-    },
-    {
-      id: 'container',
-      name: 'حالة الحاوية (المحطة)',
-      category: 'مرافق المحطة',
-      type: 'status',
-      icon: 'box',
-      status: 'ok',
-      labels: { ok: 'مغلقة وآمنة', warn: 'تحتاج صيانة / قفل', bad: 'غير آمنة / مفتوحة' },
-      note: '',
-      custom: false
-    }
-  ];
+function getNowFormatted() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    date: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  };
+}
 
-  const DEFAULT_TASKS = [
-    { id: 't1', title: 'فحص وجود وسلامة مطفآت الحريق الثلاث', done: false, tag: 'حماية' },
-    { id: 't2', title: 'تفقد كابل الكهرباء وعمل المكيف داخل الغرفة', done: false, tag: 'كهرباء' },
-    { id: 't3', title: 'التأكد من عدم وجود تسرب في الأنابيب والخزانات', done: false, tag: 'تشغيل' },
-    { id: 't4', title: 'فحص ضغط المضخات ومستوى عمل المحطة', done: false, tag: 'تشغيل' },
-    { id: 't5', title: 'التأكد من إغلاق وأمان الحاوية وأقفال الغرفة', done: false, tag: 'حماية' },
-    { id: 't6', title: 'تنظيف وترتيب غرفة التحكم ومحيط المحطة', done: false, tag: 'نظافة' }
-  ];
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
 
-  const clone = (o) => JSON.parse(JSON.stringify(o));
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-  function makeDefaultState() {
+function createDefaultDraft() {
+  const now = getNowFormatted();
+  return {
+    date: now.date,
+    time: now.time,
+    from: WORKERS[0],
+    to: WORKERS[1],
+    pressure: '2 بار',
+    equipment: [
+      {
+        id: 'extinguishers',
+        label: 'مطفآت الحريق (3 وحدات)',
+        options: ['0/3 سليمة (3 صيانة)', '1/3 سليمة (2 صيانة)', '2/3 سليمة (1 صيانة)', '3/3 سليمة وجاهزة'],
+        value: '0/3 سليمة (3 صيانة)',
+        warningValues: ['0/3 سليمة (3 صيانة)', '1/3 سليمة (2 صيانة)', '2/3 سليمة (1 صيانة)']
+      },
+      { id: 'cable', label: 'كابل الكهرباء', options: ['سليم', 'يحتاج صيانة'], value: 'سليم', warningValues: ['يحتاج صيانة'] },
+      { id: 'ac', label: 'المكيف', options: ['يعمل جيداً', 'عطل / صيانة'], value: 'يعمل جيداً', warningValues: ['عطل / صيانة'] },
+      { id: 'room', label: 'حالة الغرفة', options: ['جيدة ونظيفة', 'تحتاج تنظيف'], value: 'جيدة ونظيفة', warningValues: ['تحتاج تنظيف'] },
+      { id: 'station', label: 'حالة المحطة', options: ['تعمل بشكل عادي', 'متوقفة / صيانة'], value: 'تعمل بشكل عادي', warningValues: ['متوقفة / صيانة'] },
+      { id: 'pipes', label: 'حالة الأنابيب', options: ['سليمة لا تسرب', 'يوجد تسرب'], value: 'سليمة لا تسرب', warningValues: ['يوجد تسرب'] },
+      { id: 'tanks', label: 'حالة الخزانات', options: ['سليمة ومؤمَّنة', 'تحتاج متابعة'], value: 'سليمة ومؤمَّنة', warningValues: ['تحتاج متابعة'] },
+      { id: 'container', label: 'حالة الحاوية (المحطة)', options: ['مغلقة وآمنة', 'ملاحظة أمنية'], value: 'مغلقة وآمنة', warningValues: ['ملاحظة أمنية'] }
+    ],
+    solutions: [
+      { id: 'cl', name: 'خزان محلول الكلور (NaOCl)', status: 'جيد', note: '' },
+      { id: 'hcl', name: 'خزان محلول الأسيد (HCl)', status: 'جيد', note: '' },
+      { id: 'naoh', name: 'خزان محلول السود (Soude / NaOH)', status: 'جيد', note: '' }
+    ],
+    tasks: [
+      { text: 'فحص وجود وسلامة مطفآت الحريق الثلاث', done: false },
+      { text: 'تفقد كابل الكهرباء وعمل المكيف داخل الغرفة', done: false },
+      { text: 'التأكد من عدم وجود تسرب في الأنابيب والخزانات', done: false },
+      { text: 'فحص ضغط المضخات ومستوى عمل المحطة', done: false },
+      { text: 'التأكد من إغلاق وأمان الحاوية وأقفال الغرفة', done: false },
+      { text: 'تنظيف وترتيب غرفة التحكم ومحيط المحطة', done: false }
+    ],
+    visitors: [{ name: '', entry: '', exit: '' }],
+    confirmInventory: true,
+    confirmKeys: true,
+    notes: ''
+  };
+}
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { draft: createDefaultDraft(), history: [], lastHandoverAt: null };
+    const parsed = JSON.parse(raw);
     return {
-      stationName: 'محطة تصفية المياه',
-      workers: clone(DEFAULT_WORKERS),
-      fromWorkerIdx: 0,
-      toWorkerIdx: 1,
-      lastHandoverAt: null,
-      generalNote: '',
-      keysConfirmed: true,
-      inventoryConfirmed: true,
-      items: clone(DEFAULT_ITEMS),
-      tasks: clone(DEFAULT_TASKS),
-      history: []
+      draft: Object.assign(createDefaultDraft(), parsed.draft || {}),
+      history: Array.isArray(parsed.history) ? parsed.history : [],
+      lastHandoverAt: parsed.lastHandoverAt || null
     };
+  } catch {
+    return { draft: createDefaultDraft(), history: [], lastHandoverAt: null };
   }
+}
 
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return makeDefaultState();
-      return Object.assign(makeDefaultState(), JSON.parse(raw));
-    } catch {
-      return makeDefaultState();
-    }
+function persistStore() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {}
+}
+
+const store = loadStore();
+const state = store.draft;
+let activeHistoryPreview = null; // null = live draft preview
+let deferredInstallPrompt = null;
+
+// Sync form inputs from state on load
+function syncStaticInputsFromState() {
+  document.getElementById('input-date').value = state.date;
+  document.getElementById('input-time').value = state.time;
+  document.getElementById('input-handover-from').value = state.from;
+  document.getElementById('input-handover-to').value = state.to;
+  document.getElementById('confirm-inventory').checked = Boolean(state.confirmInventory);
+  document.getElementById('confirm-keys').checked = Boolean(state.confirmKeys);
+  document.getElementById('input-notes').value = state.notes || '';
+}
+
+function saveDraft() {
+  state.date = document.getElementById('input-date').value;
+  state.time = document.getElementById('input-time').value;
+  state.from = document.getElementById('input-handover-from').value;
+  state.to = document.getElementById('input-handover-to').value;
+  state.confirmInventory = document.getElementById('confirm-inventory').checked;
+  state.confirmKeys = document.getElementById('confirm-keys').checked;
+  state.notes = document.getElementById('input-notes').value;
+  renderWorkersCycleStrip();
+  persistStore();
+}
+
+function setNowDateTime() {
+  const now = getNowFormatted();
+  document.getElementById('input-date').value = now.date;
+  document.getElementById('input-time').value = now.time;
+  saveDraft();
+  showToast('تم تحديث التاريخ والوقت الحالي', '🕒');
+}
+
+function rotateWorkers() {
+  const curIdx = WORKERS.indexOf(document.getElementById('input-handover-from').value.trim());
+  const nextFromIdx = curIdx === -1 ? 0 : (curIdx + 1) % WORKERS.length;
+  const nextToIdx = (nextFromIdx + 1) % WORKERS.length;
+  document.getElementById('input-handover-from').value = WORKERS[nextFromIdx];
+  document.getElementById('input-handover-to').value = WORKERS[nextToIdx];
+  saveDraft();
+  showToast(`تم التبديل: ${WORKERS[nextFromIdx]} ← ${WORKERS[nextToIdx]}`, '🔄');
+}
+
+function updateCountdownBadge() {
+  const el = document.getElementById('shift-countdown-badge');
+  if (!store.lastHandoverAt) {
+    el.textContent = 'تبادل كل 24 ساعة';
+    return;
   }
-
-  function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {}
+  const rem = 24 * 3600000 - (Date.now() - store.lastHandoverAt);
+  if (rem <= 0) {
+    el.textContent = 'حان موعد التسليم!';
+    return;
   }
+  const h = Math.floor(rem / 3600000);
+  const m = Math.floor((rem % 3600000) / 60000);
+  el.textContent = `متبقي: ${h}س ${m}د`;
+}
 
-  let state = loadState();
-  let activeTab = 'inventory';
-  let expandedNoteId = null;
-  let deferredInstallPrompt = null;
+function renderWorkersCycleStrip() {
+  const strip = document.getElementById('workers-cycle-strip');
+  const fromVal = state.from.trim();
+  const toVal = state.to.trim();
+  strip.innerHTML = WORKERS.map((w) => {
+    const isFrom = w === fromVal;
+    const isTo = w === toVal;
+    const cls = isFrom
+      ? 'bg-[#0e2e52] text-[#f8e7b9] border-[#c59b41]'
+      : isTo
+      ? 'bg-emerald-100 text-emerald-900 border-emerald-500'
+      : 'bg-slate-100 text-slate-600 border-slate-200';
+    const role = isFrom ? ' (مسلِّم)' : isTo ? ' (مستلِم)' : '';
+    return `<span class="px-2 py-0.5 rounded-lg border text-[11px] font-bold ${cls}">${escapeHtml(w.split(' ')[0])}${role}</span>`;
+  }).join('');
+}
 
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
+// ==============================================
+// RENDER FORM FUNCTIONS
+// ==============================================
+function renderPressureButtons() {
+  const btns = [
+    { id: 'btn-pressure-0', val: '0 بار', activeClass: 'border-red-600 bg-red-50 text-red-700 ring-2 ring-red-200' },
+    { id: 'btn-pressure-1', val: '1 بار', activeClass: 'border-amber-500 bg-amber-50 text-amber-800 ring-2 ring-amber-200' },
+    { id: 'btn-pressure-2', val: '2 بار', activeClass: 'border-emerald-600 bg-emerald-50 text-emerald-800 ring-2 ring-emerald-200' }
+  ];
+  btns.forEach((b) => {
+    const el = document.getElementById(b.id);
+    el.className = 'pressure-btn py-3 px-2 rounded-xl border-2 font-extrabold text-base sm:text-lg transition-all flex flex-col items-center gap-1 ' +
+      (state.pressure === b.val ? b.activeClass : 'border-slate-200 text-slate-600 hover:bg-slate-50');
+  });
+}
 
-  function getIconSvg(name) {
-    const map = {
-      fire: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
-      zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
-      wind: '<path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>',
-      home: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
-      activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
-      pipes: '<path d="M4 6h10a2 2 0 0 1 2 2v10"/><path d="M4 10h6a2 2 0 0 1 2 2v6"/><path d="M2 6h2v4H2z"/><path d="M12 18h4v2h-4z"/><path d="M16 10h4v4h-4z"/>',
-      droplet: '<path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>',
-      box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
-      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'
-    };
-    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${map[name] || map.shield}</svg>`;
-  }
+function setPressure(val) {
+  state.pressure = val;
+  renderPressureButtons();
+  persistStore();
+}
 
-  function showToast(msg, tone = 'info') {
-    const root = document.getElementById('toastRoot');
-    const el = document.createElement('div');
-    el.className = `toast ${tone}`;
-    el.textContent = msg;
-    root.appendChild(el);
-    setTimeout(() => {
-      el.style.opacity = '0';
-      el.style.transition = 'opacity 0.2s ease';
-      setTimeout(() => el.remove(), 220);
-    }, 2400);
-  }
-
-  function formatDateTime(ts) {
-    const d = ts ? new Date(ts) : new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return {
-      dateStr: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`,
-      timeStr: `${pad(d.getHours())}:${pad(d.getMinutes())}`
-    };
-  }
-
-  function getCountdownInfo() {
-    if (!state.lastHandoverAt) {
-      return { text: 'لم يُسجَّل تسليم بعد — جاهز لأول نوبة (24 ساعة)', overdue: false, hasLast: false, pct: 0 };
-    }
-    const elapsed = Date.now() - state.lastHandoverAt;
-    const cycle = 24 * 60 * 60 * 1000;
-    const rem = cycle - elapsed;
-    if (rem <= 0) {
-      const h = Math.floor(Math.abs(rem) / 3600000);
-      const m = Math.floor((Math.abs(rem) % 3600000) / 60000);
-      return { text: `تجاوز موعد التسليم بـ ${h} ساعة و${m} دقيقة`, overdue: true, hasLast: true, pct: 100 };
-    }
-    const h = Math.floor(rem / 3600000);
-    const m = Math.floor((rem % 3600000) / 60000);
-    return {
-      text: `متبقي للتسليم القادم: ${h} ساعة و${m} دقيقة`,
-      overdue: false,
-      hasLast: true,
-      pct: Math.min(100, Math.round((elapsed / cycle) * 100))
-    };
-  }
-
-  function getItemSummary(item) {
-    if (item.type === 'extinguishers') {
-      const ok = item.units.filter((u) => u === 'ok').length;
-      const warn = item.units.filter((u) => u === 'warn').length;
-      const bad = item.units.filter((u) => u === 'bad').length;
-      const status = bad > 0 ? 'bad' : warn > 0 ? 'warn' : 'ok';
-      const parts = [];
-      if (ok) parts.push(`${ok} سليمة`);
-      if (warn) parts.push(`${warn} صيانة`);
-      if (bad) parts.push(`${bad} مفقودة`);
-      return { status, text: `${ok}/${item.units.length} سليمة (${parts.join('، ')})` };
-    }
-    const label = (item.labels && item.labels[item.status]) || (item.status === 'ok' ? 'سليم' : item.status === 'warn' ? 'يحتاج متابعة' : 'عطل / مفقود');
-    return { status: item.status, text: label };
-  }
-
-  function getOverallStats() {
-    let ok = 0, warn = 0, bad = 0;
-    state.items.forEach((item) => {
-      const s = getItemSummary(item).status;
-      if (s === 'ok') ok++;
-      else if (s === 'warn') warn++;
-      else bad++;
-    });
-    return { ok, warn, bad, total: state.items.length };
-  }
-
-  function buildReportText(source = null) {
-    const ts = source ? source.createdAt : Date.now();
-    const { dateStr, timeStr } = formatDateTime(ts);
-    const fromW = source ? source.fromWorker : (state.workers[state.fromWorkerIdx] || 'غير محدد');
-    const toW = source ? source.toWorker : (state.workers[state.toWorkerIdx] || 'غير محدد');
-    const items = source ? source.items : state.items;
-    const tasks = source ? source.tasks : state.tasks;
-    const generalNote = source ? source.generalNote : state.generalNote;
-    const keysOk = source ? source.keysConfirmed : state.keysConfirmed;
-    const invOk = source ? source.inventoryConfirmed : state.inventoryConfirmed;
-
-    let warnCount = 0, badCount = 0;
-    const itemLines = items.map((item) => {
-      const sum = getItemSummary(item);
-      if (sum.status === 'warn') warnCount++;
-      if (sum.status === 'bad') badCount++;
-      const icon = sum.status === 'ok' ? '✅' : sum.status === 'warn' ? '⚠️' : '🚨';
-      let line = `${icon} ${item.name}: ${sum.text}`;
-      if (item.note && item.note.trim()) line += `\n   ↳ ملاحظة: ${item.note.trim()}`;
-      return line;
-    });
-
-    const doneTasks = tasks.filter((t) => t.done).length;
-    const taskLines = tasks.length ? tasks.map((t) => `${t.done ? '☑️' : '⬜'} ${t.title}`) : ['• لا توجد مهام مسجلة'];
-
-    let overall = '🟢 الحالة العامة: كل شيء سليم ومؤمَّن';
-    if (badCount > 0) overall = `🔴 الحالة العامة: يوجد ${badCount} عطل/نقص عاجل${warnCount ? ` و${warnCount} تنبيه` : ''}`;
-    else if (warnCount > 0) overall = `🟡 الحالة العامة: توجد ${warnCount} حالة تحتاج متابعة/صيانة`;
-
-    const lines = [
-      `*📋 تقرير تسليم واستلام الجرد — ${state.stationName}*`,
-      `━━━━━━━━━━━━━━━━`,
-      `📅 التاريخ: ${dateStr} | ⏰ الساعة: ${timeStr}`,
-      `🔄 نظام النوبة: تبادل كل 24 ساعة`,
-      `👤 العامل المسلِّم: *${fromW}*`,
-      `👥 العامل المستلِم: *${toW}*`,
-      ``,
-      `*🛠️ جرد المعدات وحالة المحطة:*`,
-      ...itemLines,
-      ``,
-      `*📝 المهام اليومية (${doneTasks}/${tasks.length} مكتملة):*`,
-      ...taskLines,
-      ``,
-      `*🔐 تأكيد التسليم:*`,
-      `${invOk ? '✅' : '⬜'} مطابقة الجرد الفعلي بين العاملين`,
-      `${keysOk ? '✅' : '⬜'} استلام المفاتيح وعهدة المحطة`
-    ];
-    if (generalNote && generalNote.trim()) {
-      lines.push(``, `*💬 ملاحظات إضافية:*`, generalNote.trim());
-    }
-    lines.push(``, `━━━━━━━━━━━━━━━━`, overall);
-    return lines.join('\n');
-  }
-
-  function updateChrome() {
-    document.getElementById('headerStationName').textContent = state.stationName;
-    document.getElementById('headerShiftMeta').textContent = `${state.workers[state.fromWorkerIdx] || ''} ← ${state.workers[state.toWorkerIdx] || ''}`;
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.tab === activeTab);
-    });
-    const rem = state.tasks.filter((t) => !t.done).length;
-    const badge = document.getElementById('tasksNavBadge');
-    badge.textContent = rem;
-    badge.classList.toggle('hidden', rem === 0);
-  }
-
-  function renderInventoryTab() {
-    const stats = getOverallStats();
-    const cd = getCountdownInfo();
-    const sameWorker = state.fromWorkerIdx === state.toWorkerIdx;
-
-    const opts = (sel) => state.workers.map((w, i) =>
-      `<option value="${i}" ${i === sel ? 'selected' : ''}>${escapeHtml(w)}</option>`
-    ).join('');
-
-    const itemCard = (item) => {
-      const sum = getItemSummary(item);
-      const showNote = expandedNoteId === item.id || (item.note && item.note.trim()) || sum.status !== 'ok';
-      let controls = '';
-      if (item.type === 'extinguishers') {
-        controls = `
-          <div class="choices-grid">
-            ${item.units.map((u, idx) => {
-              const lbl = u === 'ok' ? 'سليمة' : u === 'warn' ? 'صيانة' : 'مفقودة';
-              return `
-                <button type="button" class="choice-btn active-${u}" data-action="cycle-ext" data-item-id="${item.id}" data-unit-idx="${idx}">
-                  <span>مطفأة ${idx + 1}</span>
-                  <strong>${lbl}</strong>
-                </button>
-              `;
-            }).join('')}
-          </div>
-          <p class="helper-note">اضغط على أي مطفأة لتبديل حالتها (سليمة ← صيانة ← مفقودة)</p>
-        `;
-      } else {
-        const list = [
-          { key: 'ok', label: item.labels.ok },
-          { key: 'warn', label: item.labels.warn },
-          { key: 'bad', label: item.labels.bad }
-        ];
-        controls = `
-          <div class="choices-grid">
-            ${list.map((c) => `
-              <button type="button" class="choice-btn ${item.status === c.key ? 'active-' + c.key : ''}" data-action="set-status" data-item-id="${item.id}" data-status="${c.key}">
-                ${escapeHtml(c.label)}
-              </button>
-            `).join('')}
-          </div>
-        `;
-      }
-
-      return `
-        <article class="card">
-          <div class="item-head">
-            <div class="item-title-wrap">
-              <div class="item-icon ${sum.status}">${getIconSvg(item.icon)}</div>
-              <div>
-                <h3 class="item-title">${escapeHtml(item.name)}</h3>
-                <span class="item-cat">${escapeHtml(item.category || 'بند جرد')}</span>
-              </div>
-            </div>
-            <div class="item-right">
-              <span class="badge ${sum.status}">${sum.status === 'ok' ? 'سليم' : sum.status === 'warn' ? 'متابعة' : 'تنبيه'}</span>
-              <button type="button" class="icon-btn" data-action="toggle-note" data-item-id="${item.id}" aria-label="إضافة ملاحظة">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              </button>
-            </div>
-          </div>
-          ${controls}
-          ${showNote ? `
-            <div style="margin-top:10px">
-              <input type="text" class="input" data-action="item-note" data-item-id="${item.id}" value="${escapeHtml(item.note || '')}" placeholder="أضف ملاحظة حول هذا البند (اختياري)..." />
-            </div>
-          ` : ''}
-        </article>
-      `;
-    };
-
-    const equipment = state.items.filter((i) => i.category === 'معدات الحماية');
-    const facilities = state.items.filter((i) => i.category !== 'معدات الحماية');
-
-    return `
-      <section class="card card-stack">
-        <div class="section-head" style="padding:0">
-          <div>
-            <h2>تبادل النوبة (كل 24 ساعة)</h2>
-            <div class="sub">${escapeHtml(cd.text)}</div>
-          </div>
-          <button type="button" id="rotateWorkersBtn" class="btn-pill">تبديل ↻</button>
-        </div>
-        ${cd.hasLast ? `<div class="progress-track"><div class="progress-fill ${cd.overdue ? 'error' : ''}" style="width:${cd.pct}%"></div></div>` : ''}
-        <div class="grid-2 stack-sm">
-          <div class="field">
-            <label for="fromWorkerSelect">العامل المسلِّم (ينهي النوبة)</label>
-            <select id="fromWorkerSelect" class="select">${opts(state.fromWorkerIdx)}</select>
-          </div>
-          <div class="field">
-            <label for="toWorkerSelect">العامل المستلِم (يبدأ النوبة)</label>
-            <select id="toWorkerSelect" class="select">${opts(state.toWorkerIdx)}</select>
-          </div>
-        </div>
-        ${sameWorker ? `<div class="alert">تنبيه: العامل المسلِّم والمستلِم هما نفس الشخص. اضغط «تبديل» لاختيار العامل التالي.</div>` : ''}
-        <div class="worker-strip">
-          ${state.workers.map((w, i) => {
-            const cls = i === state.fromWorkerIdx ? 'from' : i === state.toWorkerIdx ? 'to' : '';
-            const role = i === state.fromWorkerIdx ? ' (مسلِّم)' : i === state.toWorkerIdx ? ' (مستلِم)' : '';
-            return `<span class="worker-chip ${cls}">${escapeHtml(w.split(' ')[0])}${role}</span>`;
+function renderSolutionsForm() {
+  const container = document.getElementById('solutions-form-container');
+  container.innerHTML = state.solutions.map((sol, idx) => `
+    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-extrabold text-sm text-[#0b2545]">${escapeHtml(sol.name)}</span>
+        <div class="flex items-center gap-1.5">
+          ${['جيد', 'متوسط', 'ضعيف'].map((status) => {
+            const isActive = sol.status === status;
+            let colorClass = 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100';
+            let icon = '⚪';
+            if (status === 'جيد') { icon = '🟢'; if (isActive) colorClass = 'bg-emerald-100 border-emerald-600 text-emerald-800 ring-2 ring-emerald-200'; }
+            if (status === 'متوسط') { icon = '🟡'; if (isActive) colorClass = 'bg-amber-100 border-amber-500 text-amber-800 ring-2 ring-amber-200'; }
+            if (status === 'ضعيف') { icon = '🔴'; if (isActive) colorClass = 'bg-red-100 border-red-600 text-red-800 ring-2 ring-red-200'; }
+            return `<button type="button" onclick="setSolutionStatus(${idx}, '${status}')" class="px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${colorClass}">${icon} ${status}</button>`;
           }).join('')}
         </div>
-      </section>
-
-      <section class="stats-grid">
-        <div class="stat-box"><div class="num text-success tabular-nums">${stats.ok}/${stats.total}</div><div class="lbl">سليم وجاهز</div></div>
-        <div class="stat-box"><div class="num ${stats.warn ? 'text-warning' : ''} tabular-nums">${stats.warn}</div><div class="lbl">يحتاج متابعة</div></div>
-        <div class="stat-box"><div class="num ${stats.bad ? 'text-error' : ''} tabular-nums">${stats.bad}</div><div class="lbl">عطل / مفقود</div></div>
-      </section>
-
-      <section class="card-stack">
-        <div class="section-head">
-          <h2>معدات الحماية والأجهزة</h2>
-          <button type="button" id="markAllOkBtn" class="link-btn">تعيين الكل كسليم</button>
-        </div>
-        ${equipment.map(itemCard).join('')}
-      </section>
-
-      <section class="card-stack">
-        <div class="section-head">
-          <h2>حالة مرافق المحطة</h2>
-          <span class="sub tabular-nums">${facilities.length} بنود</span>
-        </div>
-        ${facilities.map(itemCard).join('')}
-      </section>
-
-      <section class="card card-stack">
-        <div class="section-head" style="padding:0"><h2>ملاحظات عامة وتأكيد الاستلام</h2></div>
-        <textarea id="generalNoteInput" class="textarea" placeholder="اكتب أي ملاحظة مهمة للعامل المستلِم...">${escapeHtml(state.generalNote)}</textarea>
-        <label class="check-row"><input id="invConfirmCheck" type="checkbox" ${state.inventoryConfirmed ? 'checked' : ''} /><span>أؤكد مطابقة الجرد الفعلي للمعدات وحالة المحطة</span></label>
-        <label class="check-row"><input id="keysConfirmCheck" type="checkbox" ${state.keysConfirmed ? 'checked' : ''} /><span>تم تسليم/استلام مفاتيح الغرفة والحاوية والعهدة</span></label>
-      </section>
-
-      <button type="button" id="openReportMainBtn" class="btn-primary">إنشاء تقرير الجرد والمشاركة عبر واتساب</button>
-    `;
-  }
-
-  function renderTasksTab() {
-    const done = state.tasks.filter((t) => t.done).length;
-    const total = state.tasks.length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-
-    return `
-      <section class="card card-stack">
-        <div class="section-head" style="padding:0">
-          <div>
-            <h2>المهام اليومية للنوبة</h2>
-            <div class="sub">تُدرَج تلقائياً في تقرير واتساب</div>
-          </div>
-          <div style="text-align:left">
-            <div class="text-primary tabular-nums" style="font-size:1.15rem;font-weight:800">${done}/${total}</div>
-            <div class="sub">مكتملة</div>
-          </div>
-        </div>
-        <div class="progress-track"><div class="progress-fill success" style="width:${pct}%"></div></div>
-        <div class="section-head" style="padding:0">
-          <span class="sub">العامل الحالي: <strong style="color:var(--text)">${escapeHtml(state.workers[state.fromWorkerIdx] || '')}</strong></span>
-          <button type="button" id="resetTasksBtn" class="link-btn">تصفير الكل</button>
-        </div>
-      </section>
-
-      <form id="addTaskForm" class="inline-form">
-        <input id="newTaskInput" class="input" type="text" placeholder="أضف مهمة يومية جديدة..." />
-        <button type="submit" class="btn-primary">إضافة</button>
-      </form>
-
-      <section class="card-stack">
-        ${state.tasks.length === 0 ? `<div class="card empty-state"><p class="sub">لا توجد مهام حالياً. أضف مهمة من الحقل أعلاه.</p></div>` :
-          state.tasks.map((t) => `
-            <article class="card task-row">
-              <button type="button" class="task-check ${t.done ? 'done' : ''}" data-action="toggle-task" data-task-id="${t.id}" aria-label="إنجاز المهمة">
-                ${t.done ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
-              </button>
-              <div class="task-body" data-action="toggle-task" data-task-id="${t.id}">
-                <p class="task-title ${t.done ? 'done' : ''}">${escapeHtml(t.title)}</p>
-                ${t.tag ? `<span class="task-tag">${escapeHtml(t.tag)}</span>` : ''}
-              </div>
-              <button type="button" class="icon-btn danger" data-action="delete-task" data-task-id="${t.id}" aria-label="حذف المهمة">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-              </button>
-            </article>
-          `).join('')}
-      </section>
-    `;
-  }
-
-  function renderHistoryTab() {
-    return `
-      <div class="section-head">
-        <div>
-          <h2>سجل تقارير الجرد</h2>
-          <div class="sub">محفوظة محلياً على هذا الهاتف</div>
-        </div>
-        <span class="badge ok tabular-nums">${state.history.length} تقرير</span>
       </div>
-      ${state.history.length === 0 ? `
-        <section class="card empty-state">
-          <div class="empty-icon">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          </div>
-          <h3 style="margin:0 0 6px;font-size:0.95rem">لا توجد تقارير محفوظة بعد</h3>
-          <p class="sub" style="margin:0">اضغط على «حفظ التسليم وتدوير النوبة» بعد مراجعة تقرير الجرد.</p>
-        </section>
-      ` : `
-        <section class="card-stack">
-          ${state.history.map((e) => {
-            const { dateStr, timeStr } = formatDateTime(e.createdAt);
-            const cls = e.badCount > 0 ? 'bad' : e.warnCount > 0 ? 'warn' : 'ok';
-            const lbl = e.badCount > 0 ? `${e.badCount} عطل / مفقود` : e.warnCount > 0 ? `${e.warnCount} يحتاج متابعة` : 'سليم بالكامل';
-            const doneT = (e.tasks || []).filter((t) => t.done).length;
-            const totT = (e.tasks || []).length;
-            return `
-              <article class="card">
-                <div class="item-head">
-                  <div>
-                    <h3 class="item-title">${escapeHtml(e.fromWorker)} ← ${escapeHtml(e.toWorker)}</h3>
-                    <span class="item-cat tabular-nums">${dateStr} — الساعة ${timeStr} • المهام ${doneT}/${totT}</span>
-                  </div>
-                  <span class="badge ${cls}">${lbl}</span>
-                </div>
-                <div class="history-actions">
-                  <button type="button" class="btn-pill" data-action="view-history" data-history-id="${e.id}">عرض ومشاركة واتساب</button>
-                  <button type="button" class="btn-secondary" data-action="delete-history" data-history-id="${e.id}">حذف</button>
-                </div>
-              </article>
-            `;
-          }).join('')}
-        </section>
-      `}
-    `;
-  }
+      <input type="text" value="${escapeHtml(sol.note)}" oninput="setSolutionNote(${idx}, this.value)" placeholder="ملاحظة قصيرة حول ${escapeHtml(sol.name)}..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white focus:border-[#0e2e52] outline-none" />
+    </div>
+  `).join('');
+}
 
-  function renderSettingsTab() {
+function setSolutionStatus(idx, status) {
+  state.solutions[idx].status = status;
+  renderSolutionsForm();
+  persistStore();
+}
+
+function setSolutionNote(idx, note) {
+  state.solutions[idx].note = note;
+  persistStore();
+}
+
+function renderEquipmentForm() {
+  const container = document.getElementById('equipment-form-container');
+  container.innerHTML = state.equipment.map((eq, idx) => {
+    const isWarning = eq.warningValues.includes(eq.value);
     return `
-      <section class="card card-stack">
-        <div class="field">
-          <label for="stationNameInput">اسم المحطة</label>
-          <input id="stationNameInput" class="input" type="text" value="${escapeHtml(state.stationName)}" />
-        </div>
-      </section>
-
-      <section class="card card-stack">
-        <div class="section-head" style="padding:0">
-          <div>
-            <h2>أسماء العمال الأربعة (ترتيب التناوب)</h2>
-            <div class="sub">يتم التبديل التلقائي بهذا الترتيب كل 24 ساعة</div>
-          </div>
-        </div>
-        ${state.workers.map((w, i) => `
-          <div class="worker-edit-row">
-            <span class="worker-num tabular-nums">${i + 1}</span>
-            <input class="input" type="text" data-action="worker-name" data-worker-idx="${i}" value="${escapeHtml(w)}" />
-          </div>
-        `).join('')}
-      </section>
-
-      <section class="card card-stack">
-        <div class="section-head" style="padding:0">
-          <div>
-            <h2>إدارة بنود الجرد والمعدات</h2>
-            <div class="sub">أضف أي معدة جديدة لحمايتها وتتبعها</div>
-          </div>
-        </div>
-        <form id="addItemForm" class="card-stack">
-          <div class="inline-form">
-            <input id="newItemName" class="input" type="text" placeholder="مثال: مضخة الاحتياط، الكشاف، قفل السياج..." />
-            <button type="submit" class="btn-primary">إضافة</button>
-          </div>
-          <select id="newItemCat" class="select">
-            <option value="معدات الحماية">ضمن قسم: معدات الحماية والأجهزة</option>
-            <option value="مرافق المحطة">ضمن قسم: حالة مرافق المحطة</option>
-          </select>
-        </form>
-        ${state.items.map((item) => `
-          <div class="setting-item-row">
-            <strong>${escapeHtml(item.name)}</strong>
-            ${item.custom
-              ? `<button type="button" class="link-btn text-error" data-action="delete-item" data-item-id="${item.id}">حذف</button>`
-              : `<span class="text-muted">أساسي</span>`}
-          </div>
-        `).join('')}
-      </section>
-
-      <section class="card card-stack">
-        <h2 style="margin:0;font-size:0.9rem">نسخ احتياطي وإعادة ضبط</h2>
-        <button type="button" id="factoryResetBtn" class="btn-danger-outline">إعادة تعيين الإعدادات الافتراضية</button>
-      </section>
+      <div class="p-3 rounded-xl border ${isWarning ? 'bg-amber-50 border-amber-300' : 'bg-slate-50 border-slate-200'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span class="font-bold text-xs sm:text-sm text-[#0b2545]">${isWarning ? '⚠️' : '✅'} ${escapeHtml(eq.label)}</span>
+        <select onchange="setEquipmentValue(${idx}, this.value)" class="px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 outline-none focus:border-[#0e2e52]">
+          ${eq.options.map((opt) => `<option value="${escapeHtml(opt)}" ${eq.value === opt ? 'selected' : ''}>${escapeHtml(opt)}</option>`).join('')}
+        </select>
+      </div>
     `;
-  }
+  }).join('');
+}
 
-  function render() {
-    updateChrome();
-    const main = document.getElementById('mainContent');
-    if (activeTab === 'inventory') main.innerHTML = renderInventoryTab();
-    else if (activeTab === 'tasks') main.innerHTML = renderTasksTab();
-    else if (activeTab === 'history') main.innerHTML = renderHistoryTab();
-    else main.innerHTML = renderSettingsTab();
-    bindEvents();
-  }
+function setEquipmentValue(idx, val) {
+  state.equipment[idx].value = val;
+  renderEquipmentForm();
+  persistStore();
+}
 
-  function bindEvents() {
-    const fromSel = document.getElementById('fromWorkerSelect');
-    if (fromSel) fromSel.onchange = (e) => { state.fromWorkerIdx = Number(e.target.value); saveState(); render(); };
-    const toSel = document.getElementById('toWorkerSelect');
-    if (toSel) toSel.onchange = (e) => { state.toWorkerIdx = Number(e.target.value); saveState(); render(); };
-    const rotateBtn = document.getElementById('rotateWorkersBtn');
-    if (rotateBtn) rotateBtn.onclick = () => {
-      const n = state.workers.length;
-      state.fromWorkerIdx = (state.fromWorkerIdx + 1) % n;
-      state.toWorkerIdx = (state.fromWorkerIdx + 1) % n;
-      saveState(); render();
-      showToast(`تم التبديل: ${state.workers[state.fromWorkerIdx]} ← ${state.workers[state.toWorkerIdx]}`);
-    };
-    const markAll = document.getElementById('markAllOkBtn');
-    if (markAll) markAll.onclick = () => {
-      state.items.forEach((it) => { if (it.type === 'extinguishers') it.units = it.units.map(() => 'ok'); else it.status = 'ok'; });
-      saveState(); render();
-      showToast('تم تعيين جميع البنود كسليمة', 'success');
-    };
-    const genNote = document.getElementById('generalNoteInput');
-    if (genNote) genNote.oninput = (e) => { state.generalNote = e.target.value; saveState(); };
-    const invChk = document.getElementById('invConfirmCheck');
-    if (invChk) invChk.onchange = (e) => { state.inventoryConfirmed = e.target.checked; saveState(); };
-    const keyChk = document.getElementById('keysConfirmCheck');
-    if (keyChk) keyChk.onchange = (e) => { state.keysConfirmed = e.target.checked; saveState(); };
-    const openMain = document.getElementById('openReportMainBtn');
-    if (openMain) openMain.onclick = () => openReportModal(null);
-
-    document.querySelectorAll('[data-action="cycle-ext"]').forEach((btn) => {
-      btn.onclick = () => {
-        const it = state.items.find((x) => x.id === btn.dataset.itemId);
-        const idx = Number(btn.dataset.unitIdx);
-        if (!it) return;
-        const order = ['ok', 'warn', 'bad'];
-        it.units[idx] = order[(order.indexOf(it.units[idx]) + 1) % 3];
-        saveState(); render();
-      };
-    });
-    document.querySelectorAll('[data-action="set-status"]').forEach((btn) => {
-      btn.onclick = () => {
-        const it = state.items.find((x) => x.id === btn.dataset.itemId);
-        if (!it) return;
-        it.status = btn.dataset.status;
-        saveState(); render();
-      };
-    });
-    document.querySelectorAll('[data-action="toggle-note"]').forEach((btn) => {
-      btn.onclick = () => { expandedNoteId = expandedNoteId === btn.dataset.itemId ? null : btn.dataset.itemId; render(); };
-    });
-    document.querySelectorAll('[data-action="item-note"]').forEach((inp) => {
-      inp.oninput = (e) => {
-        const it = state.items.find((x) => x.id === inp.dataset.itemId);
-        if (it) { it.note = e.target.value; saveState(); }
-      };
-    });
-
-    const addTaskForm = document.getElementById('addTaskForm');
-    if (addTaskForm) addTaskForm.onsubmit = (e) => {
-      e.preventDefault();
-      const v = document.getElementById('newTaskInput').value.trim();
-      if (!v) return;
-      state.tasks.unshift({ id: 't_' + Date.now(), title: v, done: false, tag: 'يومية' });
-      saveState(); render(); showToast('تمت إضافة المهمة', 'success');
-    };
-    const resetTasksBtn = document.getElementById('resetTasksBtn');
-    if (resetTasksBtn) resetTasksBtn.onclick = () => {
-      state.tasks.forEach((t) => (t.done = false));
-      saveState(); render(); showToast('تم تصفير المهام');
-    };
-    document.querySelectorAll('[data-action="toggle-task"]').forEach((el) => {
-      el.onclick = () => {
-        const t = state.tasks.find((x) => x.id === el.dataset.taskId);
-        if (t) { t.done = !t.done; saveState(); render(); }
-      };
-    });
-    document.querySelectorAll('[data-action="delete-task"]').forEach((btn) => {
-      btn.onclick = () => {
-        state.tasks = state.tasks.filter((x) => x.id !== btn.dataset.taskId);
-        saveState(); render(); showToast('تم حذف المهمة');
-      };
-    });
-
-    document.querySelectorAll('[data-action="view-history"]').forEach((btn) => {
-      btn.onclick = () => {
-        const e = state.history.find((h) => h.id === btn.dataset.historyId);
-        if (e) openReportModal(e);
-      };
-    });
-    document.querySelectorAll('[data-action="delete-history"]').forEach((btn) => {
-      btn.onclick = () => {
-        state.history = state.history.filter((h) => h.id !== btn.dataset.historyId);
-        saveState(); render(); showToast('تم حذف التقرير');
-      };
-    });
-
-    const stInp = document.getElementById('stationNameInput');
-    if (stInp) stInp.oninput = (e) => { state.stationName = e.target.value || 'محطة تصفية المياه'; saveState(); updateChrome(); };
-    document.querySelectorAll('[data-action="worker-name"]').forEach((inp) => {
-      inp.oninput = (e) => { state.workers[Number(inp.dataset.workerIdx)] = e.target.value; saveState(); updateChrome(); };
-    });
-    const addItemForm = document.getElementById('addItemForm');
-    if (addItemForm) addItemForm.onsubmit = (e) => {
-      e.preventDefault();
-      const name = document.getElementById('newItemName').value.trim();
-      const category = document.getElementById('newItemCat').value;
-      if (!name) return;
-      state.items.push({
-        id: 'c_' + Date.now(), name, category, type: 'status', icon: 'shield',
-        status: 'ok', labels: { ok: 'سليم', warn: 'يحتاج متابعة', bad: 'عطل / مفقود' }, note: '', custom: true
-      });
-      saveState(); render(); showToast('تمت إضافة البند الجديد', 'success');
-    };
-    document.querySelectorAll('[data-action="delete-item"]').forEach((btn) => {
-      btn.onclick = () => {
-        state.items = state.items.filter((i) => i.id !== btn.dataset.itemId);
-        saveState(); render(); showToast('تم حذف البند');
-      };
-    });
-    const resetBtn = document.getElementById('factoryResetBtn');
-    if (resetBtn) resetBtn.onclick = () => {
-      if (confirm('هل تريد إعادة ضبط التطبيق للإعدادات الافتراضية؟')) {
-        state = makeDefaultState(); saveState(); render(); showToast('تمت إعادة الضبط', 'success');
-      }
-    };
-  }
-
-  function openReportModal(historyEntry = null) {
-    const text = buildReportText(historyEntry);
-    document.getElementById('reportPreviewText').textContent = text;
-    document.getElementById('whatsappShareLink').href = 'https://wa.me/?text=' + encodeURIComponent(text);
-
-    const isSaved = Boolean(historyEntry);
-    document.getElementById('reportModalTitle').textContent = isSaved ? 'تقرير جرد محفوظ' : 'معاينة تقرير الجرد للواتساب';
-    document.getElementById('reportModalSubtitle').textContent = isSaved
-      ? `تسليم ${historyEntry.fromWorker} ← ${historyEntry.toWorker}`
-      : 'أرسله عبر واتساب أو احفظ التسليم لبدء نوبة 24 ساعة جديدة';
-    document.getElementById('saveHandoverBtn').classList.toggle('hidden', isSaved);
-    document.getElementById('resetTasksAfterSaveWrap').classList.toggle('hidden', isSaved);
-
-    const banner = document.getElementById('reportValidationBanner');
-    if (!isSaved && state.fromWorkerIdx === state.toWorkerIdx) {
-      banner.textContent = 'ملاحظة: اخترت نفس العامل كمسلِّم ومستلِم. يفضّل تحديد العامل المستلِم قبل الحفظ.';
-      banner.classList.remove('hidden');
-    } else {
-      banner.classList.add('hidden');
-    }
-    document.getElementById('reportModal').classList.remove('hidden');
-  }
-
-  function closeReportModal() {
-    document.getElementById('reportModal').classList.add('hidden');
-  }
-
-  async function copyText(text) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(text);
-        return true;
-      }
-    } catch {}
-    try {
-      const ta = document.createElement('textarea');
-      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.focus(); ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove(); return ok;
-    } catch { return false; }
-  }
-
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
-    btn.onclick = () => { activeTab = btn.dataset.tab; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+function setAllEquipmentOk() {
+  state.equipment.forEach((eq) => {
+    const okOpt = eq.options.find((o) => !eq.warningValues.includes(o));
+    if (okOpt) eq.value = okOpt;
   });
-  document.getElementById('openReportTopBtn').onclick = () => openReportModal(null);
-  document.getElementById('closeReportModalBtn').onclick = closeReportModal;
-  document.getElementById('reportBackdrop').onclick = closeReportModal;
+  renderEquipmentForm();
+  persistStore();
+  showToast('تم تعيين جميع المعدات كسليمة', '✅');
+}
 
-  document.getElementById('copyReportBtn').onclick = async () => {
-    const ok = await copyText(document.getElementById('reportPreviewText').textContent);
-    showToast(ok ? 'تم نسخ التقرير — جاهز للصق في واتساب' : 'انسخ النص يدوياً من الأعلى', ok ? 'success' : 'warning');
-  };
+function renderTasksForm() {
+  const container = document.getElementById('tasks-form-container');
+  const doneCount = state.tasks.filter((t) => t.done).length;
+  document.getElementById('tasks-counter-badge').textContent = `${doneCount} / ${state.tasks.length} مكتملة`;
 
-  document.getElementById('saveHandoverBtn').onclick = () => {
-    const stats = getOverallStats();
-    const entry = {
-      id: 'r_' + Date.now(),
-      createdAt: Date.now(),
-      fromWorker: state.workers[state.fromWorkerIdx] || 'غير محدد',
-      toWorker: state.workers[state.toWorkerIdx] || 'غير محدد',
-      items: clone(state.items),
-      tasks: clone(state.tasks),
-      generalNote: state.generalNote,
-      keysConfirmed: state.keysConfirmed,
-      inventoryConfirmed: state.inventoryConfirmed,
-      warnCount: stats.warn,
-      badCount: stats.bad
-    };
-    state.history.unshift(entry);
-    state.lastHandoverAt = entry.createdAt;
-    state.generalNote = '';
-    const n = state.workers.length;
-    state.fromWorkerIdx = state.toWorkerIdx;
-    state.toWorkerIdx = (state.toWorkerIdx + 1) % n;
-    if (document.getElementById('resetTasksAfterSave').checked) {
-      state.tasks.forEach((t) => (t.done = false));
-    }
-    saveState(); closeReportModal(); activeTab = 'history'; render();
-    showToast('تم حفظ التسليم وتدوير النوبة للـ 24 ساعة القادمة', 'success');
-  };
+  container.innerHTML = state.tasks.map((task, idx) => `
+    <div class="flex items-center gap-2 p-3 rounded-xl border transition-all ${task.done ? 'bg-emerald-50 border-emerald-400' : 'bg-slate-50 border-slate-200 hover:bg-slate-100'}">
+      <label class="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+        <input type="checkbox" ${task.done ? 'checked' : ''} onchange="toggleTask(${idx})" class="w-4 h-4 accent-emerald-600 rounded shrink-0" />
+        <span class="text-xs sm:text-sm font-semibold ${task.done ? 'text-emerald-900 line-through' : 'text-slate-800'}">${escapeHtml(task.text)}</span>
+      </label>
+      ${idx >= 6 ? `<button type="button" onclick="removeTask(${idx})" class="text-xs text-red-600 font-bold px-1.5" aria-label="حذف">✕</button>` : ''}
+    </div>
+  `).join('');
+}
 
-  // PWA Service Worker & Install Prompt
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    document.getElementById('installBanner').classList.remove('hidden');
+function toggleTask(idx) {
+  state.tasks[idx].done = !state.tasks[idx].done;
+  renderTasksForm();
+  persistStore();
+}
+
+function addTask(e) {
+  e.preventDefault();
+  const inp = document.getElementById('new-task-input');
+  const text = inp.value.trim();
+  if (!text) return;
+  state.tasks.push({ text, done: false });
+  inp.value = '';
+  renderTasksForm();
+  persistStore();
+  showToast('تمت إضافة المهمة', '✅');
+}
+
+function removeTask(idx) {
+  state.tasks.splice(idx, 1);
+  renderTasksForm();
+  persistStore();
+}
+
+function resetTasks() {
+  state.tasks.forEach((t) => { t.done = false; });
+  renderTasksForm();
+  persistStore();
+  showToast('تم تصفير علامات المهام', '🔄');
+}
+
+function renderVisitorsForm() {
+  const container = document.getElementById('visitors-form-container');
+  container.innerHTML = state.visitors.map((v, idx) => `
+    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+      <div class="sm:col-span-6">
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">الاسم واللقب</label>
+        <input type="text" value="${escapeHtml(v.name)}" oninput="updateVisitor(${idx}, 'name', this.value)" placeholder="اسم الزائر..." class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm outline-none focus:border-[#0e2e52]" />
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">ساعة الدخول</label>
+        <input type="text" value="${escapeHtml(v.entry)}" oninput="updateVisitor(${idx}, 'entry', this.value)" placeholder="00:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-center outline-none focus:border-[#0e2e52]" />
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">ساعة الخروج</label>
+        <input type="text" value="${escapeHtml(v.exit)}" oninput="updateVisitor(${idx}, 'exit', this.value)" placeholder="00:00" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-center outline-none focus:border-[#0e2e52]" />
+      </div>
+      <div class="sm:col-span-2 flex justify-end sm:pt-4">
+        ${state.visitors.length > 1
+          ? `<button type="button" onclick="removeVisitorRow(${idx})" class="text-xs font-bold text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg border border-red-200 transition-all">حذف</button>`
+          : `<span class="text-[11px] text-slate-400 px-2">صف افتراضي</span>`}
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateVisitor(idx, field, val) {
+  state.visitors[idx][field] = val;
+  persistStore();
+}
+
+function addVisitorRow() {
+  state.visitors.push({ name: '', entry: '', exit: '' });
+  renderVisitorsForm();
+  persistStore();
+}
+
+function removeVisitorRow(idx) {
+  state.visitors.splice(idx, 1);
+  renderVisitorsForm();
+  persistStore();
+}
+
+// ==============================================
+// REPORT DATA & PREVIEW RENDERING
+// ==============================================
+function getPreviewSource() {
+  if (activeHistoryPreview) return activeHistoryPreview;
+  saveDraft();
+  return state;
+}
+
+function countWarnings(src) {
+  let warningCount = 0;
+  src.equipment.forEach((eq) => {
+    if (eq.warningValues.includes(eq.value)) warningCount++;
   });
-  document.getElementById('installAppBtn').onclick = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    document.getElementById('installBanner').classList.add('hidden');
-  };
+  if (src.pressure === '0 بار') warningCount++;
+  src.solutions.forEach((sol) => {
+    if (sol.status === 'ضعيف') warningCount++;
+  });
+  return warningCount;
+}
 
-  render();
-})();
+function renderReportPreview() {
+  const src = getPreviewSource();
+  const isSaved = Boolean(activeHistoryPreview);
+
+  document.getElementById('viewing-history-badge').classList.toggle('hidden', !isSaved);
+  document.getElementById('save-handover-bar').classList.toggle('hidden', isSaved);
+  document.getElementById('preview-back-btn').innerHTML = isSaved
+    ? '<span>← العودة للسجل</span>'
+    : '<span>← العودة للتعديل</span>';
+
+  const date = src.date || '—';
+  const time = src.time || '—';
+  const from = src.from || '—';
+  const to = src.to || '—';
+
+  document.getElementById('rep-datetime').textContent = `${date} | ${time}`;
+  document.getElementById('rep-from').textContent = from;
+  document.getElementById('rep-to').textContent = to;
+  document.getElementById('rep-sig-from').textContent = from;
+  document.getElementById('rep-sig-to').textContent = to;
+
+  // Equipment
+  document.getElementById('rep-equipment-body').innerHTML = src.equipment.map((eq, i) => {
+    const isWarning = eq.warningValues.includes(eq.value);
+    const rowBg = isWarning ? 'bg-amber-50' : (i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70');
+    return `
+      <tr class="${rowBg}">
+        <td class="py-1.5 px-3 font-bold text-[#0b2545]">${escapeHtml(eq.label)}</td>
+        <td class="py-1.5 px-3 font-bold ${isWarning ? 'text-amber-800' : 'text-emerald-700'}">
+          ${isWarning ? '⚠️' : '✅'} ${escapeHtml(eq.value)}
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  // Pressure
+  document.getElementById('rep-pressure-badges').innerHTML = ['0 بار', '1 بار', '2 بار'].map((p) => {
+    const active = src.pressure === p;
+    let cls = 'bg-slate-100 text-slate-400 border-slate-200 opacity-60';
+    if (active) {
+      if (p === '0 بار') cls = 'bg-red-100 text-red-800 border-red-600 ring-2 ring-red-200 scale-105';
+      if (p === '1 بار') cls = 'bg-amber-100 text-amber-800 border-amber-500 ring-2 ring-amber-200 scale-105';
+      if (p === '2 بار') cls = 'bg-emerald-100 text-emerald-800 border-emerald-600 ring-2 ring-emerald-200 scale-105';
+    }
+    return `<span class="px-3 py-1 rounded-full border font-extrabold text-xs sm:text-sm ${cls}">${active ? '● ' : ''}${p}</span>`;
+  }).join('');
+
+  // Solutions
+  document.getElementById('rep-solutions-body').innerHTML = src.solutions.map((sol, i) => {
+    let badge = '<span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">🟢 جيد</span>';
+    if (sol.status === 'متوسط') badge = '<span class="inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs">🟡 متوسط</span>';
+    if (sol.status === 'ضعيف') badge = '<span class="inline-block px-2.5 py-0.5 rounded-full bg-red-100 text-red-800 font-bold text-xs">🔴 ضعيف</span>';
+    return `
+      <tr class="${i % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}">
+        <td class="py-1.5 px-3 font-bold text-[#0b2545]">${escapeHtml(sol.name)}</td>
+        <td class="py-1.5 px-3 text-center">${badge}</td>
+        <td class="py-1.5 px-3 text-slate-700 font-medium">${escapeHtml(sol.note) || '—'}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Tasks
+  const doneCount = src.tasks.filter((t) => t.done).length;
+  document.getElementById('rep-tasks-header').textContent = `قسم 3: المهام اليومية (${doneCount}/${src.tasks.length} مكتملة)`;
+  document.getElementById('rep-tasks-body').innerHTML = src.tasks.map((t) => `
+    <div class="flex items-center gap-2 ${t.done ? 'text-emerald-800 font-bold' : 'text-slate-600 font-medium'}">
+      <span class="text-sm">${t.done ? '✅' : '⬜'}</span>
+      <span>${escapeHtml(t.text)}</span>
+    </div>
+  `).join('');
+
+  // Confirmation
+  document.getElementById('rep-confirm-inv').textContent = `${src.confirmInventory ? '✅' : '⬜'} مطابقة الجرد الفعلي بين العاملين`;
+  document.getElementById('rep-confirm-keys').textContent = `${src.confirmKeys ? '✅' : '⬜'} استلام المفاتيح وعهدة المحطة`;
+
+  // Visitors
+  document.getElementById('rep-visitors-body').innerHTML = src.visitors.map((v) => `
+    <tr class="h-8">
+      <td class="py-1.5 px-3 font-semibold text-slate-800">${v.name ? escapeHtml(v.name) : '&nbsp;'}</td>
+      <td class="py-1.5 px-3 text-center font-semibold text-slate-800">${v.entry ? escapeHtml(v.entry) : '&nbsp;'}</td>
+      <td class="py-1.5 px-3 text-center font-semibold text-slate-800">${v.exit ? escapeHtml(v.exit) : '&nbsp;'}</td>
+    </tr>
+  `).join('');
+
+  // Notes
+  document.getElementById('rep-notes').textContent = (src.notes && src.notes.trim()) ? src.notes : ' ';
+
+  // Overall status
+  const warningCount = countWarnings(src);
+  const overallEl = document.getElementById('rep-overall-status');
+  if (warningCount === 0) {
+    overallEl.className = 'rounded-lg py-2 px-4 text-center font-black text-xs sm:text-sm mb-6 border-2 bg-emerald-100 border-emerald-600 text-emerald-900';
+    overallEl.textContent = '🟢 الحالة العامة: المحطة تعمل بشكل ممتاز ولا توجد أي ملاحظات صيانة';
+  } else {
+    overallEl.className = 'rounded-lg py-2 px-4 text-center font-black text-xs sm:text-sm mb-6 border-2 bg-amber-100 border-[#c59b41] text-[#6b4f10]';
+    overallEl.textContent = `🟡 الحالة العامة: توجد ${warningCount} ${warningCount === 1 ? 'حالة تحتاج' : 'حالات تحتاج'} متابعة / صيانة`;
+  }
+}
+
+function buildWhatsAppText(src) {
+  const warningCount = countWarnings(src);
+  const doneCount = src.tasks.filter((t) => t.done).length;
+  const activeVisitors = src.visitors.filter((v) => v.name && v.name.trim());
+  const pIcon = src.pressure === '0 بار' ? '🔴' : src.pressure === '1 بار' ? '🟡' : '🟢';
+
+  const lines = [
+    `*📋 تقرير تسليم واستلام الجرد — محطة سد سوبلة مقرة*`,
+    `الجزائرية للمياه — وحدة المسيلة — مركز مقرة`,
+    `━━━━━━━━━━━━━━━━`,
+    `📅 التاريخ: ${src.date || '—'} | ⏰ الساعة: ${src.time || '—'}`,
+    `🔄 نظام النوبة: تبادل كل 24 ساعة`,
+    `👤 العامل المسلِّم: *${src.from || '—'}*`,
+    `👥 العامل المستلِم: *${src.to || '—'}*`,
+    ``,
+    `*🛠️ جرد المعدات وحالة المحطة:*`,
+    ...src.equipment.map((eq) => `${eq.warningValues.includes(eq.value) ? '⚠️' : '✅'} ${eq.label}: ${eq.value}`),
+    ``,
+    `*⏱️ مؤشر الخرج (الضغط):* ${pIcon} ${src.pressure}`,
+    ``,
+    `*🧪 حالة خزانات المحاليل الكيميائية:*`,
+    ...src.solutions.map((s) => {
+      const ic = s.status === 'جيد' ? '🟢' : s.status === 'متوسط' ? '🟡' : '🔴';
+      return `${ic} ${s.name}: ${s.status}${s.note && s.note.trim() ? ` (${s.note.trim()})` : ''}`;
+    }),
+    ``,
+    `*📝 المهام اليومية (${doneCount}/${src.tasks.length} مكتملة):*`,
+    ...src.tasks.map((t) => `${t.done ? '✅' : '⬜'} ${t.text}`),
+    ``,
+    `*🔐 تأكيد التسليم:*`,
+    `${src.confirmInventory ? '✅' : '⬜'} مطابقة الجرد الفعلي بين العاملين`,
+    `${src.confirmKeys ? '✅' : '⬜'} استلام المفاتيح وعهدة المحطة`
+  ];
+
+  if (activeVisitors.length) {
+    lines.push(
+      ``,
+      `*👥 سجل دخول الزوار:*`,
+      ...activeVisitors.map((v) => `• ${v.name} (دخول: ${v.entry || '—'} | خروج: ${v.exit || '—'})`)
+    );
+  }
+  if (src.notes && src.notes.trim()) {
+    lines.push(``, `*💬 ملاحظات إضافية:*`, src.notes.trim());
+  }
+  lines.push(
+    ``,
+    `━━━━━━━━━━━━━━━━`,
+    warningCount === 0
+      ? '🟢 الحالة العامة: المحطة تعمل بشكل ممتاز ولا توجد أي ملاحظات صيانة'
+      : `🟡 الحالة العامة: توجد ${warningCount} ${warningCount === 1 ? 'حالة تحتاج' : 'حالات تحتاج'} متابعة / صيانة`
+  );
+  return lines.join('\n');
+}
+
+// ==============================================
+// HISTORY MANAGEMENT
+// ==============================================
+function updateHistoryCounters() {
+  document.getElementById('history-count-tab').textContent = store.history.length;
+  document.getElementById('history-total-badge').textContent = `${store.history.length} تقرير`;
+}
+
+function renderHistoryList() {
+  updateHistoryCounters();
+  const container = document.getElementById('history-list-container');
+  if (store.history.length === 0) {
+    container.innerHTML = `
+      <div class="text-center py-10 space-y-2">
+        <div class="text-4xl">🗂️</div>
+        <p class="font-bold text-slate-700">لا توجد تقارير محفوظة بعد</p>
+        <p class="text-xs text-slate-500">افتح «معاينة التقرير» ثم اضغط «حفظ التسليم وتدوير النوبة» ليُحفظ هنا.</p>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = store.history.map((entry, idx) => {
+    const warnings = countWarnings(entry);
+    const done = entry.tasks.filter((t) => t.done).length;
+    const badgeCls = warnings === 0
+      ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+      : 'bg-amber-100 text-amber-900 border-amber-300';
+    const badgeText = warnings === 0 ? 'ممتاز' : `${warnings} ملاحظة`;
+    return `
+      <article class="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-extrabold text-sm text-[#0b2545]">${escapeHtml(entry.from)} ← ${escapeHtml(entry.to)}</h3>
+            <span class="px-2 py-0.5 rounded-full border text-[11px] font-bold ${badgeCls}">${badgeText}</span>
+          </div>
+          <p class="text-xs text-slate-600 font-semibold">📅 ${escapeHtml(entry.date)} | ⏰ ${escapeHtml(entry.time)} • ⏱️ ${escapeHtml(entry.pressure)} • 📝 ${done}/${entry.tasks.length} مهام</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="openHistoryReport(${idx})" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-[#0e2e52] text-[#f8e7b9] border border-[#c59b41] text-xs font-bold">عرض وتصدير</button>
+          <button type="button" onclick="deleteHistoryReport(${idx})" class="px-3 py-2 rounded-xl bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-bold">حذف</button>
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function saveHandoverToHistory() {
+  saveDraft();
+  const snapshot = clone(state);
+  snapshot.id = 'rep_' + Date.now();
+  snapshot.savedAt = Date.now();
+  store.history.unshift(snapshot);
+  store.lastHandoverAt = snapshot.savedAt;
+
+  // Rotate workers for next 24h shift
+  const nextFrom = state.to.trim() || WORKERS[0];
+  const idx = WORKERS.indexOf(nextFrom);
+  const nextTo = idx !== -1 ? WORKERS[(idx + 1) % WORKERS.length] : WORKERS[0];
+  state.from = nextFrom;
+  state.to = nextTo;
+  const now = getNowFormatted();
+  state.date = now.date;
+  state.time = now.time;
+  state.notes = '';
+  state.visitors = [{ name: '', entry: '', exit: '' }];
+
+  if (document.getElementById('reset-tasks-on-save').checked) {
+    state.tasks.forEach((t) => { t.done = false; });
+  }
+
+  persistStore();
+  syncStaticInputsFromState();
+  renderWorkersCycleStrip();
+  renderTasksForm();
+  renderVisitorsForm();
+  updateCountdownBadge();
+  updateHistoryCounters();
+
+  switchView('history');
+  showToast('تم حفظ التسليم وتدوير النوبة للـ 24 ساعة القادمة!', '💾');
+}
+
+function openHistoryReport(idx) {
+  activeHistoryPreview = store.history[idx] || null;
+  if (!activeHistoryPreview) return;
+  switchView('preview', true);
+}
+
+function deleteHistoryReport(idx) {
+  if (!confirm('هل تريد حذف هذا التقرير من السجل؟')) return;
+  store.history.splice(idx, 1);
+  persistStore();
+  renderHistoryList();
+  showToast('تم حذف التقرير من السجل', '🗑️');
+}
+
+// ==============================================
+// VIEW SWITCHING & EXPORTS
+// ==============================================
+function switchView(view, keepHistoryPreview = false) {
+  if (view === 'preview' && !keepHistoryPreview) {
+    activeHistoryPreview = null;
+  }
+  if (view === 'form' && activeHistoryPreview) {
+    activeHistoryPreview = null;
+    view = 'history';
+  }
+
+  const formSec = document.getElementById('form-section');
+  const prevSec = document.getElementById('preview-section');
+  const histSec = document.getElementById('history-section');
+  const tabForm = document.getElementById('tab-form-btn');
+  const tabPrev = document.getElementById('tab-preview-btn');
+  const tabHist = document.getElementById('tab-history-btn');
+
+  formSec.classList.toggle('hidden', view !== 'form');
+  prevSec.classList.toggle('hidden', view !== 'preview');
+  histSec.classList.toggle('hidden', view !== 'history');
+
+  tabForm.className = `nav-tab ${view === 'form' ? 'active' : 'idle'} flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap`;
+  tabPrev.className = `nav-tab ${view === 'preview' ? 'active' : 'idle'} flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap`;
+  tabHist.className = `nav-tab ${view === 'history' ? 'active' : 'idle'} flex-1 sm:flex-none px-3 py-2 rounded-lg text-xs sm:text-sm font-bold whitespace-nowrap`;
+
+  if (view === 'preview') renderReportPreview();
+  if (view === 'history') renderHistoryList();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showToast(text, icon = '✅') {
+  const toast = document.getElementById('toast-msg');
+  document.getElementById('toast-text').textContent = text;
+  document.getElementById('toast-icon').textContent = icon;
+  toast.classList.remove('hidden');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+}
+
+async function copyReportText() {
+  const text = buildWhatsAppText(getPreviewSource());
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast('تم نسخ نص التقرير للواتساب!', '📋');
+      return;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast('تم نسخ نص التقرير للواتساب!', '📋');
+  } catch {
+    showToast('تعذّر النسخ التلقائي', '⚠️');
+  }
+}
+
+async function generateReportCanvas() {
+  if (typeof html2canvas !== 'function') {
+    throw new Error('html2canvas unavailable (offline?)');
+  }
+  const target = document.getElementById('report-capture-area');
+  target.classList.add('capture-export-mode');
+  try {
+    return await html2canvas(target, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#ffffff',
+      logging: false
+    });
+  } finally {
+    target.classList.remove('capture-export-mode');
+  }
+}
+
+async function downloadReportImage() {
+  const btn = document.getElementById('btn-download-img');
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '<span>⏳ جاري تجهيز الصورة...</span>';
+  btn.disabled = true;
+
+  try {
+    const canvas = await generateReportCanvas();
+    const src = getPreviewSource();
+    const dateStr = (src.date || 'report').replace(/\//g, '-');
+    const link = document.createElement('a');
+    link.download = `تقرير_محطة_سد_سوبلة_${dateStr}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    showToast('تم تحميل صورة التقرير بنجاح!', '🖼️');
+  } catch (err) {
+    console.error(err);
+    showToast('تعذّر تصدير الصورة (تحقق من الإنترنت أو استخدم الطباعة)', '⚠️');
+  } finally {
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+  }
+}
+
+async function shareReportImageOrText() {
+  const src = getPreviewSource();
+  const text = buildWhatsAppText(src);
+  const btn = document.getElementById('btn-share-img');
+  const orig = btn.innerHTML;
+
+  // Try native file share (sends PNG directly into WhatsApp on Android Chrome)
+  if (navigator.canShare && typeof html2canvas === 'function') {
+    try {
+      btn.innerHTML = '<span>⏳ جاري التجهيز...</span>';
+      btn.disabled = true;
+      const canvas = await generateReportCanvas();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      const dateStr = (src.date || 'report').replace(/\//g, '-');
+      const file = new File([blob], `تقرير_محطة_سد_سوبلة_${dateStr}.png`, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: 'تقرير تسليم واستلام الجرد — محطة سد سوبلة',
+          text,
+          files: [file]
+        });
+        showToast('تمت المشاركة بنجاح!', '📲');
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      console.warn('File share fallback to WhatsApp text:', e);
+    } finally {
+      btn.innerHTML = orig;
+      btn.disabled = false;
+    }
+  }
+
+  // Fallback: open WhatsApp with formatted text report
+  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
+  showToast('جارٍ فتح واتساب بنص التقرير...', '📲');
+}
+
+// ==============================================
+// PWA SERVICE WORKER & INSTALL PROMPT
+// ==============================================
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      reg.update().catch(() => {});
+    }).catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('install-banner').classList.remove('hidden');
+});
+
+document.getElementById('install-app-btn').addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  document.getElementById('install-banner').classList.add('hidden');
+});
+
+// Initialize on Load
+window.addEventListener('DOMContentLoaded', () => {
+  syncStaticInputsFromState();
+  renderWorkersCycleStrip();
+  renderPressureButtons();
+  renderSolutionsForm();
+  renderEquipmentForm();
+  renderTasksForm();
+  renderVisitorsForm();
+  updateHistoryCounters();
+  updateCountdownBadge();
+});
